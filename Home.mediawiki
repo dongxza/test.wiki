@@ -1,0 +1,378 @@
+
+==原理==
+[[文件:Weixin.png]]
+通讯   
+ 微信服务器    -->  应用服务器   xml
+ 
+ 应用服务器    -->  微信服务器   json
+
+==开发步骤==
+===网外可访问空间准备 80端口   ===
+推荐 ngrok 和 花生壳
+ ngrok http://natapp.cn/
+ 花生壳 http://hsk.oray.com/
+
+===定义好处理微信请求的URL===
+ http://mp.weixin.qq.com/debug/cgi-bin/sandbox?t=sandbox/login
+    
+公众号设置 微信后台启用开发者模式，填写相关URL
+
+===查看微信相关文档，进行开发===
+ http://mp.weixin.qq.com/wiki/home/
+
+===编码开发===
+====接入==== 
+<syntaxhighlight lang="php">
+define("WX_URL", 'http://dongxza.imwork.net');
+define('WX_TOKEN', 'dongxza');
+define("WX_APPID", 'wx6c4eea2e981ed8e0');
+define("WX_APPSECRET", '6aa5ccc7a2a071a00a8b72ca802dfbde');
+
+
+$signature = isset($_GET["signature"]) ? $_GET["signature"] : NULL;
+$timestamp = isset($_GET["timestamp"]) ? $_GET["timestamp"] : NULL;
+$nonce =isset($_GET["nonce"]) ? $_GET["nonce"] : NULL;
+$echostr =isset($_GET["echostr"]) ? $_GET["echostr"] : NULL; 
+$token=WX_TOKEN;
+
+
+if( is_post() ){	
+	
+	$data = (object) get_wx_data();
+	
+	if( $data->msg_type == "event" && $data->event=="subscribe" ){
+/* 		echo '<xml> 
+		<ToUserName><![CDATA['.$data->from_user_name.']]></ToUserName> 
+		<FromUserName><![CDATA['.$data->to_user_name.']]></FromUserName>
+		<CreateTime>'.time().'</CreateTime>
+		<MsgType><![CDATA[text]]></MsgType>
+		<Content><![CDATA[欢迎关注我们]]></Content>
+		</xml>'; */
+		
+		$str = '<xml>
+            <ToUserName><![CDATA['.$data->from_user_name.']]></ToUserName>
+            <FromUserName><![CDATA['.$data->to_user_name.']]></FromUserName>
+            <CreateTime>'.time().'</CreateTime>
+            <MsgType><![CDATA[news]]></MsgType>
+            <ArticleCount>1</ArticleCount>
+            <Articles>';
+        $str.='<item>
+            <Title><![CDATA[文章标题1]]></Title> 
+            <Description><![CDATA[摘要]]></Description>
+            <PicUrl><![CDATA[http://mmbiz.qpic.cn/mmbiz/NssGou6B8l1UiaPzKl76EcDMBRzIfw6Pehibx7PlCO0cicDJeUg52rgWpprZNuMlpUOkBk6IQck6asRYFYMeMzgZQ/0?wx_fmt=jpeg]]></PicUrl>
+            <Url><![CDATA[http://mp.weixin.qq.com/s?__biz=MzI0MjAzNDk1MA==&mid=307906695&idx=1&sn=ee8d84504112dc1292097ca4972fb75d#rd]]></Url>
+            </item>';
+        $str .= '</Articles>
+            </xml>';
+			
+			
+		echo $str;
+		
+	}else{
+/* 		echo '<xml> 
+		<ToUserName><![CDATA['.$data->from_user_name.']]></ToUserName> 
+		<FromUserName><![CDATA['.$data->to_user_name.']]></FromUserName>
+		<CreateTime>'.time().'</CreateTime>
+		<MsgType><![CDATA[text]]></MsgType>
+		<Content><![CDATA[你干啥！我不明白你的意思]]></Content>
+		</xml>'; */
+		
+		$str = '<xml>
+            <ToUserName><![CDATA['.$data->from_user_name.']]></ToUserName>
+            <FromUserName><![CDATA['.$data->to_user_name.']]></FromUserName>
+            <CreateTime>'.time().'</CreateTime>
+            <MsgType><![CDATA[news]]></MsgType>
+            <ArticleCount>1</ArticleCount>
+            <Articles>';
+        $str.='<item>
+            <Title><![CDATA[文章标题1]]></Title> 
+            <Description><![CDATA[摘要]]></Description>
+            <PicUrl><![CDATA[http://mmbiz.qpic.cn/mmbiz/NssGou6B8l1UiaPzKl76EcDMBRzIfw6Pehibx7PlCO0cicDJeUg52rgWpprZNuMlpUOkBk6IQck6asRYFYMeMzgZQ/0?wx_fmt=jpeg]]></PicUrl>
+            <Url><![CDATA[http://mp.weixin.qq.com/s?__biz=MzI0MjAzNDk1MA==&mid=307906695&idx=1&sn=ee8d84504112dc1292097ca4972fb75d#rd]]></Url>
+            </item>';
+        $str .= '</Articles>
+            </xml>';
+			
+			
+		echo $str;
+		
+	}
+
+	
+	$log_file = "D:/demo.log";
+	//接收微信信息
+	if( !$fp = @fopen( $log_file,"a+" ) ){
+		return FALSE;
+	}
+	flock( $fp, LOCK_EX );
+	fwrite( $fp, print_r( $data,true ) . "\r\n" );
+	flock( $fp, LOCK_UN );
+	fclose( $fp );
+	exit;
+}
+if( is_get() && check_signature($token,$signature,$timestamp,$nonce,$echostr) ){
+	echo $echostr;
+	exit;
+}
+
+
+function is_get() {
+  return $_SERVER['REQUEST_METHOD'] == 'GET' ;
+}
+
+function is_post() {
+  return $_SERVER['REQUEST_METHOD'] == 'POST' ;
+}
+
+function get_wx_data(){
+	$msgxml = file_get_contents( "php://input" );
+	$msg = json_decode(json_encode(simplexml_load_string($msgxml, 'SimpleXMLElement', LIBXML_NOCDATA)), true);
+	$wx_data=array();
+	foreach( $msg as $key => $value ){
+		$wx_data[ snake( $key ) ] = $value;
+	}
+	return $wx_data;
+}
+
+function snake($value, $delimiter = '_'){
+	$replace = '$1'.$delimiter.'$2';
+	return ctype_lower($value) ? $value : strtolower(preg_replace('/(.)([A-Z])/', $replace, $value));
+}
+
+/**
+ * 验证
+ */
+function check_signature($token,$signature,$timestamp,$nonce,$echostr){
+	$tmpArr = array( $token , $timestamp , $nonce );
+	sort( $tmpArr, SORT_STRING );
+	$tmpStr = implode( $tmpArr );
+	$tmpStr = sha1( $tmpStr );
+	if($tmpStr == $signature){
+		return true;
+	}
+	return false;
+}
+</syntaxhighlight>
+
+====网页授权 拿到用户信息====
+<syntaxhighlight lang="php">
+define("WX_URL", 'http://dongweb.ngrok.natapp.cn');
+//define("WX_URL", 'http://dongxza.imwork.net');
+define('WX_TOKEN', 'dongxza');
+define("WX_APPID", 'wx6c4eea2e981ed8e0');
+define("WX_APPSECRET", '6aa5ccc7a2a071a00a8b72ca802dfbde');
+
+//step 1 get code
+$openid =isset( $_GET["openid"] ) ? $_GET["openid"]:false;
+$code = isset( $_GET["code"] ) ? $_GET["code"]:false;
+
+if(!$openid){
+	if(!$code){
+		getcode();
+	}else{
+		//step 2 get access_token and openid
+        $grant_type = 'authorization_code';
+        //获得网页授权
+        $url = 'https://api.weixin.qq.com/sns/oauth2/access_token?appid='.WX_APPID.'&secret='.WX_APPSECRET.'&code='.$code.'&grant_type='.$grant_type.'';
+        //请求微信接口, Array(access_token, expires_in, refresh_token, openid, scope)
+		
+		$data=https_request($url);
+		$result = json_decode($data);
+		echo "openid:    ".$result->openid."<br/><br/>";
+		echo "access_token:    ".$result->access_token."<br/>";
+	}
+}
+
+
+
+function getcode(){
+	
+	$redirect_uri="";
+	$state=1;
+	
+	//需要判断有没有openid ，有openid的 使用 snsapi_base，没有openid的 使用 snsapi_userinfo 
+	$scope='snsapi_userinfo'; //$scope snsapi_base 不弹出授权页面，只能获得OpenId;snsapi_userinfo 弹出授权页面，可以获得所有信息
+	
+	
+	$appid = WX_APPID;
+	//授权后重定向的回调链接地址，请使用urlencode对链接进行处理
+	$redirect_uri = WX_URL . $redirect_uri;
+	$redirect_uri = urlencode($redirect_uri);
+	//返回类型，请填写code
+	$response_type = 'code';
+	//构造请求微信接口的URL
+	$url = 'https://open.weixin.qq.com/connect/oauth2/authorize?appid='.$appid.'&redirect_uri='.$redirect_uri.'&response_type='.$response_type.'&scope='.$scope.'&state='.$state.'#wechat_redirect';
+		
+	header('Location: '.$url);
+}
+
+
+
+function https_request( $url , $data=NULL ){
+	$curl = curl_init(); // 启动一个CURL会话 
+	curl_setopt( $curl, CURLOPT_URL, $url );
+	curl_setopt( $curl, CURLOPT_SSL_VERIFYPEER , FALSE );
+	curl_setopt( $curl, CURLOPT_SSL_VERIFYHOST , FALSE );
+	if (!empty($data)){
+		curl_setopt($curl, CURLOPT_POST, 1);
+		curl_setopt($curl, CURLOPT_POSTFIELDS, $data);
+	}
+	curl_setopt($curl, CURLOPT_RETURNTRANSFER, 1);
+	$data  = curl_exec($curl); // 执行操作      
+	if (curl_errno($curl)) {
+		echo 'Errno'.curl_error($curl); 
+	}
+	curl_close($curl); 
+	return $data;
+}
+</syntaxhighlight>
+
+<syntaxhighlight lang="php">
+<?php
+
+
+$access_token="OezXcEiiBSKSxW0eoylIeBnDG4Ry85pwXw3R9i4tYee9EATqrD9GKG54F3vDBFiptCqNqNXLVnmqEHRDWPfChWOSI-w2Xz84jUu7nMhiNoyY2BB7A23Vsz63lD5ucWjTOWV7H8pUcQOBGRvVAtJ7VA";
+$openid="oBoc9wbQdbLZHns_IULmzr7wHUrM";
+
+//获得个人信息，根据公众号 access_token 
+$url ="https://api.weixin.qq.com/sns/userinfo?access_token=".$access_token."&openid=".$openid."&lang=zh_CN";
+
+$data=https_request($url);
+$result = json_decode($data);
+
+echo "openid:    ".$result->openid."<br/><br/>";
+echo "nickname:    ".$result->nickname."<br/><br/>";;
+echo "sex:    ".$result->sex."<br/><br/>";
+echo "language:    ".$result->language."<br/><br/>";
+echo "city:    ".$result->city."<br/><br/>";
+echo "province:    ".$result->province."<br/><br/>";
+echo "country:    ".$result->country."<br/><br/>";
+echo "headimgurl:    ".$result->headimgurl."<br/><br/>";
+echo "<img src='".$result->headimgurl."'/><br/><br/>";
+
+
+
+function https_request( $url , $data=NULL ){
+	$curl = curl_init(); // 启动一个CURL会话 
+	curl_setopt( $curl, CURLOPT_URL, $url );
+	curl_setopt( $curl, CURLOPT_SSL_VERIFYPEER , FALSE );
+	curl_setopt( $curl, CURLOPT_SSL_VERIFYHOST , FALSE );
+	if (!empty($data)){
+		curl_setopt($curl, CURLOPT_POST, 1);
+		curl_setopt($curl, CURLOPT_POSTFIELDS, $data);
+	}
+	curl_setopt($curl, CURLOPT_RETURNTRANSFER, 1);
+	$data  = curl_exec($curl); // 执行操作      
+	if (curl_errno($curl)) {
+		echo 'Errno'.curl_error($curl); 
+	}
+	curl_close($curl); 
+	return $data;
+}
+</syntaxhighlight>
+
+====获得 access_token 调用接口====
+<syntaxhighlight lang="php">
+<?php
+define("WX_APPID", 'wx6c4eea2e981ed8e0');
+define("WX_APPSECRET", '6aa5ccc7a2a071a00a8b72ca802dfbde');
+
+
+//接口调用凭据 access_token (基础支持access_token)
+$appid=WX_APPID;
+$appsecret=WX_APPSECRET;
+
+
+
+$url ="https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=".$appid."&secret=".$appsecret;
+
+$data=https_request( $url );
+$result = json_decode( $data );
+echo "expires_in:    ".$result->expires_in."<br/><br/>";
+echo "access_token:    ".$result->access_token."<br/>";
+
+
+
+
+function https_request( $url , $data=NULL ){
+	$curl = curl_init(); // 启动一个CURL会话 
+	curl_setopt( $curl, CURLOPT_URL, $url );
+	curl_setopt( $curl, CURLOPT_SSL_VERIFYPEER , FALSE );
+	curl_setopt( $curl, CURLOPT_SSL_VERIFYHOST , FALSE );
+	if (!empty($data)){
+		curl_setopt($curl, CURLOPT_POST, 1);
+		curl_setopt($curl, CURLOPT_POSTFIELDS, $data);
+	}
+	curl_setopt($curl, CURLOPT_RETURNTRANSFER, 1);
+	$data  = curl_exec($curl); // 执行操作      
+	if (curl_errno($curl)) {
+		echo 'Errno'.curl_error($curl); 
+	}
+	curl_close($curl); 
+	return $data;
+}
+</syntaxhighlight>
+
+====自定义菜单====
+<syntaxhighlight lang="php">
+$access_token = "wL62LBSz4Y6Omwk-iM2P_-YUVoaQLWEa4mhfWGaCKq-eJU8XwY43727J_IrXtZ1LIcXtMqjkBd8dQvdmlEYSsJFeRkMPJUWAy0bFi0JZ3vOvv4prGVI33crFDMAHOsVfRKXfAIAUNA";
+
+
+$url ="https://api.weixin.qq.com/cgi-bin/menu/create?access_token=".$access_token;
+
+
+$menu='{
+     "button":[
+     {	
+          "type":"click",
+          "name":"菜单1",
+          "key":"V1001_TODAY_MUSIC"
+      },
+      {
+           "name":"菜单2",
+           "sub_button":[
+           {	
+               "type":"view",
+               "name":"菜单3",
+               "url":"http://www.soso.com/"
+            },
+            {
+               "type":"view",
+               "name":"菜单4",
+               "url":"http://v.qq.com/"
+            },
+            {
+               "type":"scancode_push",
+               "name":"菜单5",
+               "key":"V1001_GOOD"
+            }]
+       }]
+ }';
+
+
+$data=https_request($url,$menu);
+$result = json_decode($data);
+var_dump($result);
+
+
+function https_request( $url , $data=NULL ){
+	$curl = curl_init(); // 启动一个CURL会话 
+	curl_setopt( $curl, CURLOPT_URL, $url );
+	curl_setopt( $curl, CURLOPT_SSL_VERIFYPEER , FALSE );
+	curl_setopt( $curl, CURLOPT_SSL_VERIFYHOST , FALSE );
+	if (!empty($data)){
+		curl_setopt($curl, CURLOPT_POST, 1);
+		curl_setopt($curl, CURLOPT_POSTFIELDS, $data);
+	}
+	curl_setopt($curl, CURLOPT_RETURNTRANSFER, 1);
+	$data  = curl_exec($curl); // 执行操作      
+	if (curl_errno($curl)) {
+		echo 'Errno'.curl_error($curl); 
+	}
+	curl_close($curl); 
+	return $data;
+}
+</syntaxhighlight>
+
+====其他====
+基本都是这样的access_token参数调用微信接口，因此其他内容调用略，大家可以触类旁通举一反三
